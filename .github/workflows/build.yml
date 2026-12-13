@@ -8,6 +8,15 @@ jobs:
     runs-on: "${{ matrix.os }}${{ (startsWith(matrix.archs, 'aarch64') || startsWith(matrix.archs, 'armv7l')) && '-arm' || '' }}"
     strategy:
       matrix:
+        # Keep the container-based wheel builds on 24.04: the ubuntu-26.04 image
+        # pins Docker 29.4.2, whose seccomp profile denies socketcall(2), so
+        # 32-bit (i386) containers get ENOSYS from socket() and have no network
+        # - manylinux_i686 cannot even resolve downloads.python.org. Docker
+        # 29.4.3+ ships the reverted profile (moby/profiles seccomp v0.2.3);
+        # see https://github.com/actions/runner-images/issues/14790. Move this
+        # back to ubuntu-26.04 once the image ships Docker >= 29.4.3.
+        # The host image does not affect the wheels themselves - they are built
+        # inside manylinux/musllinux images.
         os: [ubuntu-24.04]
         archs: ["x86_64, i686", "aarch64", "ppc64le", "s390x", "riscv64", "armv7l"]
         build: ["manylinux", "musllinux"]
@@ -23,10 +32,10 @@ jobs:
             archs: "x86_64"
           - os: macos-15
             archs: "arm64"
-          - os: ubuntu-24.04
+          - os: ubuntu-26.04
             archs: "wasm32"
             platform: "pyodide"
-          - os: ubuntu-24.04
+          - os: ubuntu-26.04
             archs: "arm64_v8a, x86_64"
             platform: "android"
           - os: macos-15
@@ -70,7 +79,7 @@ jobs:
 
   build_sdist:
     name: Build sdist
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       matrix:
         python-version: ['3.14']
@@ -100,7 +109,7 @@ jobs:
   upload_test_pypi:
     name: Upload to Test PyPI (${{ matrix.group }})
     needs: [build_wheels, build_sdist]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     if: github.event_name == 'push' && github.repository == 'ifduyue/xxtea' && !startsWith(github.ref, 'refs/tags/v')
     strategy:
       fail-fast: false
@@ -154,7 +163,7 @@ jobs:
   upload_pypi:
     name: Upload to PyPI (${{ matrix.group }})
     needs: [build_wheels, build_sdist]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     if: github.event_name == 'push' && github.repository == 'ifduyue/xxtea' && startsWith(github.ref, 'refs/tags/v')
     strategy:
       fail-fast: false

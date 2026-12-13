@@ -1,0 +1,40 @@
+name: debug dns (temporary)
+
+on: [push]
+
+jobs:
+  debug-dns:
+    name: debug container DNS on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    steps:
+      - name: Host checks
+        run: |
+          docker version --format 'docker {{.Server.Version}}'
+          getent ahostsv4 downloads.python.org | head -3 || echo HOST_FAIL
+
+      - name: 32-bit userspace matrix
+        run: |
+          probe='
+            echo "uname: $(uname -m)"
+            echo "--- nsswitch:"; head -3 /etc/nsswitch.conf 2>/dev/null
+            echo "--- resolv:"; grep -v "^#" /etc/resolv.conf | grep . || echo EMPTY
+            echo -n "getent v4: "; getent ahostsv4 downloads.python.org | head -1 || echo FAIL
+            echo -n "getent v6: "; getent ahosts downloads.python.org | head -1 || echo FAIL
+            echo -n "png: "; curl -sS -m 10 -o /dev/null -w "%{http_code}\n" https://downloads.python.org/pypy/ || echo FAIL
+            echo -n "by-ip: "; curl -sS -m 10 -o /dev/null -w "%{http_code}\n" --resolve downloads.python.org:443:151.101.0.223 https://downloads.python.org/pypy/ || echo FAIL
+            echo -n "dns-direct: "; (getent hosts downloads.python.org >/dev/null && echo ok) || echo FAIL
+          '
+          for image in \
+            "linux/amd64 quay.io/pypa/manylinux_2_28_x86_64" \
+            "linux/386 quay.io/pypa/manylinux_2_28_i686" \
+            "linux/386 quay.io/pypa/manylinux2014_i686" \
+            "linux/386 alpine" \
+            "linux/386 debian:bookworm" ; do
+            set -- $image
+            echo "########## $2 ($1)"
+            docker run --rm --platform="$1" "$2" sh -c "$probe" 2>&1 | sed 's/^/    /' || true
+          done
