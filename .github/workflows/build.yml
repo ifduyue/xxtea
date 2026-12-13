@@ -8,12 +8,15 @@ jobs:
     runs-on: "${{ matrix.os }}${{ (startsWith(matrix.archs, 'aarch64') || startsWith(matrix.archs, 'armv7l')) && '-arm' || '' }}"
     strategy:
       matrix:
-        # Keep the container-based wheel builds on 24.04: on the ubuntu-26.04
-        # image (Docker 29) containers started with --platform linux/386 have
-        # no network at all, so the i686 builds cannot download interpreters
-        # ("curl: (6) Could not resolve host: downloads.python.org", and TCP to
-        # a literal IP fails too). The host image does not affect the wheels
-        # themselves - they are built inside manylinux/musllinux images.
+        # Keep the container-based wheel builds on 24.04: the ubuntu-26.04 image
+        # pins Docker 29.4.2, whose seccomp profile denies socketcall(2), so
+        # 32-bit (i386) containers get ENOSYS from socket() and have no network
+        # - manylinux_i686 cannot even resolve downloads.python.org. Docker
+        # 29.4.3+ ships the reverted profile (moby/profiles seccomp v0.2.3);
+        # see https://github.com/actions/runner-images/issues/14790. Move this
+        # back to ubuntu-26.04 once the image ships Docker >= 29.4.3.
+        # The host image does not affect the wheels themselves - they are built
+        # inside manylinux/musllinux images.
         os: [ubuntu-24.04]
         archs: ["x86_64, i686", "aarch64", "ppc64le", "s390x", "riscv64", "armv7l"]
         build: ["manylinux", "musllinux"]
