@@ -1,0 +1,43 @@
+name: debug dns (temporary)
+
+on: [push]
+
+jobs:
+  debug-dns:
+    name: debug container DNS on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    steps:
+      - name: Host resolver
+        run: |
+          echo "--- uname: $(uname -m)"
+          cat /etc/resolv.conf
+          ls -l /etc/resolv.conf
+          (systemctl is-active systemd-resolved || true)
+          docker info --format 'driver={{.Driver}} dns={{json .DNS}} runtime={{.DefaultRuntime}}' || true
+
+      - name: Inside containers
+        run: |
+          for spec in "linux/amd64 quay.io/pypa/manylinux_2_28_x86_64" "linux/386 quay.io/pypa/manylinux_2_28_i686"; do
+            set -- $spec
+            plat="$1"; image="$2"
+            echo "===== $image ($plat)"
+            docker run --rm --platform="$plat" --pull=always "$image" sh -c '
+              echo "uname: $(uname -m)"
+              echo "resolv.conf:"; cat /etc/resolv.conf
+              echo -n "getent: "; getent hosts downloads.python.org || echo FAIL
+              echo -n "curl(default): "; curl -sS -m 20 -o /dev/null -w "%{http_code}\n" https://downloads.python.org/pypy/ || echo FAIL
+            ' || true
+            echo "===== $image with --dns 1.1.1.1"
+            docker run --rm --platform="$plat" --dns 1.1.1.1 "$image" sh -c '
+              echo -n "getent: "; getent hosts downloads.python.org || echo FAIL
+              echo -n "curl(dns1.1.1.1): "; curl -sS -m 20 -o /dev/null -w "%{http_code}\n" https://downloads.python.org/pypy/ || echo FAIL
+            ' || true
+            echo "===== $image with --network host"
+            docker run --rm --platform="$plat" --network host "$image" sh -c '
+              echo -n "getent: "; getent hosts downloads.python.org || echo FAIL
+            ' || true
+          done
